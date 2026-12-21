@@ -1,0 +1,51 @@
+# التشغيل: docker compose up -d
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    ports: ["${BIND:-127.0.0.1}:${PORT:-3000}:3000"]
+    environment:
+      LLM_URL: ${LLM_URL:-http://ollama:11434}
+      LLM_KIND: ${LLM_KIND:-ollama}
+      LLM_KEY: ${LLM_KEY:-}
+      SEARX_URL: http://searxng:8080
+      RUNNER_URL: http://runner:8000
+      SETUP_CODE: ${SETUP_CODE:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      MAX_JOBS: ${MAX_JOBS:-1}
+      TZ: ${TZ:-Asia/Baghdad}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["data:/data"]
+    networks: [default, sandbox]
+    depends_on: [ollama, searxng, runner]
+
+  ollama: # عقل النظام
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes: ["models:/root/.ollama"]
+
+  searxng: # محرك بحث خاص بك
+    image: searxng/searxng
+    restart: unless-stopped
+    environment: { SEARXNG_SECRET: "${SEARXNG_SECRET:-internal-only-not-exposed}" }
+    volumes: ["./searxng/settings.yml:/etc/searxng/settings.yml:ro"]
+
+  runner: # تشغيل بايثون في صندوق معزول بلا إنترنت
+    build: ./runner
+    restart: unless-stopped
+    init: true
+    environment: { SANDBOX: "1" }
+    networks: [sandbox]
+    read_only: true
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 64
+
+networks:
+  sandbox: { internal: true }
+volumes: { data: {}, models: {} }

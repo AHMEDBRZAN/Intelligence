@@ -1,0 +1,13 @@
+# للنشر على الإنترنت بنطاقك مع HTTPS تلقائي. ضع DOMAIN في ملف .env ثم:
+# docker compose -f docker-compose.yml -f docker-compose.public.yml up -d
+services:
+  app:
+    environment: { PUBLIC_URL: "https://${DOMAIN:?ضع DOMAIN في ملف .env}", TRUST_PROXY: "1" }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    depends_on: [app]
+volumes: { caddy: {} }

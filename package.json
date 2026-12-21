@@ -1,0 +1,9 @@
+{
+  "name": "rafiq",
+  "version": "1.0.0",
+  "description": "نظام ذكاء اصطناعي عربي مستقل يعمل على جهازك بنماذج مفتوحة",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node server.js", "test": "node --test --test-force-exit test/app.test.js" }
+}
