@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>رفيق</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/vendor/katex.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="gate"><form id="auth"></form></div>
+<div id="shade" hidden></div>
+<aside id="side" aria-label="المحادثات">
+<h1>رفيق</h1>
+<button class="new" id="new">محادثة جديدة</button>
+<input id="find" placeholder="ابحث في محادثاتك" aria-label="ابحث في محادثاتك">
+<div id="chats"></div>
+<p class="dim" id="save" style="margin:0"></p>
+<nav><button id="bMem">الذاكرة</button><button id="bLib">المكتبة</button><button id="bSk">المهارات</button><button id="bSet">الإعدادات</button></nav>
+</aside>
+
+<main>
+<header>
+<button class="ic" id="menu" aria-label="القائمة"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<button id="title" title="تغيير الاسم">محادثة جديدة</button>
+<button id="bFiles" class="ln" hidden>الملفات</button>
+<button class="ic" id="bExp" aria-label="تنزيل المحادثة" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg></button>
+</header>
+<div id="log">
+<div class="in" id="home">
+<div class="warn" id="warn" hidden></div>
+<div class="stop" id="last" hidden></div>
+<h2>شنو نسوي اليوم؟</h2>
+<p class="dim">اسأل، أرفق ملفاً، أو اطلب تطبيقاً كاملاً. أحفظ أين وصلنا في كل محادثة.</p>
+<ul id="start"></ul>
+</div>
+<div class="in" id="talk" hidden></div>
+</div>
+
+<div id="comp"><div>
+<div id="modes" role="group" aria-label="نوع الطلب"></div>
+<div id="att"></div>
+<div class="row">
+<button class="ic" id="bAtt" aria-label="أرفق ملفات"><svg viewBox="0 0 24 24"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.4 3.4 0 0 1 5 5l-8.500 8.300a1.700 1.700 0 0 1-2.500-2.400L14.500 7.500"/></svg></button>
+<textarea id="q" rows="1" placeholder="اكتب طلبك" aria-label="رسالتك"></textarea>
+<button class="ic go" id="send" aria-label="إرسال"><svg viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6"/></svg></button>
+</div>
+<input type="file" id="file" multiple hidden>
+</div></div>
+</main>
+<dialog id="dlg"><div><div class="top"><h2 id="dT"></h2><button class="dx">إغلاق</button></div><div id="dB"></div></div></dialog>
+<dialog id="show"><div class="top"><h2>معاينة</h2><button class="dx">إغلاق</button></div><div id="fix" class="err" hidden style="padding:4px 12px"></div><iframe id="fr" sandbox="allow-scripts allow-forms allow-modals" title="معاينة المشروع"></iframe></dialog>
+
+<script src="/vendor/marked.js"></script>
+<script src="/vendor/purify.js"></script>
+<script src="/vendor/katex.js"></script>
+<script src="/files.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
