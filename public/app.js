@@ -81,22 +81,32 @@ $('q').addEventListener('paste', e => { if (e.clipboardData.files.length) { e.pr
 
 /* ---------- السؤال والجواب ---------- */
 const near = () => $('log').scrollHeight - $('log').scrollTop - $('log').clientHeight < 160, down = () => { $('log').scrollTop = 1e9; };
+let beat = 0, since = 0; // آخر نبضة من الخادم، وبداية الانتظار
+const label = t => { const n = t.el?.querySelector('.now'); if (n) n.textContent = t.running ? (t.steps?.at(-1) || 'أفكر') + (t.a ? '' : ' … ' + Math.max(0, Math.round((Date.now() - since) / 1000)) + ' ث') : ''; };
+setInterval(() => { const t = turns.at(-1); if (busy && t?.running) { label(t); if (conn && Date.now() - beat > 40000) conn.cancel().catch(() => {}); } }, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && busy && conn && Date.now() - beat > 17000) conn.cancel().catch(() => {}); });
 async function follow(res, t) { // يقرأ الرد وهو يُكتب
-  const k = opening, box = t.el.querySelector('.ai'), now = t.el.querySelector('.now'); let raf = 0, buf = '', ended = false; const d = new TextDecoder(), rd = res.body.getReader(); conn = rd;
-  const draw = () => { raf = 0; if (k !== opening || ended) return; const s = near(); render(box, t.a, t.src); if (s) down(); };
+  const k = opening, box = t.el.querySelector('.ai'); let raf = 0, buf = '', ended = false; const d = new TextDecoder(), rd = res.body.getReader(); conn = rd; beat = Date.now();
+  const draw = () => { raf = 0; if (k !== opening || ended) return; const s = near(); render(box, t.a, t.src); label(t); if (s) down(); };
   const on = e => {
-    if (e.t === 'start') { if (!cur || cur.id !== e.chat.id) { cur = e.chat; } t.n = e.n; t.a = e.text; t.src = e.src; t.steps = e.steps; up(e.chat); now.textContent = t.steps.at(-1) || 'أفكر'; if (t.a) draw(); }
+    if (e.t === 'start') { if (k === opening) cur = e.chat; t.n = e.n; t.a = e.text; t.src = e.src; t.steps = e.steps; t.running = 1; up(e.chat); label(t); if (t.a) draw(); }
     else if (e.t === 'text') { t.a += e.d; raf ||= requestAnimationFrame(draw); }
-    else if (e.t === 'step') { t.steps.push(e.s); const s = near(); now.textContent = e.s; if (s) down(); }
+    else if (e.t === 'step') { t.steps.push(e.s); const s = near(); label(t); if (s) down(); }
     else if (e.t === 'src') t.src = e.src;
     else if (e.t === 'done') { ended = true; t.err = e.err; t.cut = e.cut; t.running = 0; if (k === opening) { const s = near(); busy = false; paint(t); turns.forEach(x => x !== t && tools(x)); if (s) down(); head(); btn(); } }
     else if (e.t === 'state') { up(e.chat); if (k === opening) { Object.assign(cur, e.chat); head(); } list(); } };
-  try { for (;;) { const { value, done } = await rd.read(); if (done) break; buf += d.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l) on(JSON.parse(l)); } } } catch {}
+  try { for (;;) { const { value, done } = await rd.read(); if (done) break; beat = Date.now(); buf += d.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l) on(JSON.parse(l)); } } } catch {}
   if (conn === rd) conn = null;
-  if (!ended && k === opening && cur) { await new Promise(r => setTimeout(r, 1500)); if (k === opening) open(cur, true); } } // انقطع الاتصال: عد إلى العمل الجاري
+  if (!ended && k === opening) { await new Promise(r => setTimeout(r, 1200)); if (k === opening) back(); } }
+// انقطع الاتصال: اسأل الخادم ماذا حدث فعلاً وعد إلى الرد الجاري
+async function back() { const k = opening; try { if (!cur) { S.chats = (await J('state')).chats; if (k !== opening) return; if (S.chats[0]) cur = S.chats[0]; else return home(); } } catch { return setTimeout(() => { if (k === opening) back(); }, 4000); } open(cur, true); }
 const up = c => { const i = S.chats.findIndex(x => x.id === c.id); if (i >= 0) S.chats.splice(i, 1); S.chats.unshift(c); list(); };
-async function go(path, body, t) { busy = true; btn(); t.err = ''; t.cut = false; t.running = 1; t.el.querySelector('.meta').replaceChildren(); t.el.querySelector('.now').textContent = 'أفكر'; const k = opening;
-  try { const r = await api(path, body); await follow(r, t); } catch (e) { t.err = e.message; t.running = 0; if (k === opening) { busy = false; paint(t); btn(); } return false; } return true; }
+async function go(path, body, t) { busy = true; since = Date.now(); btn(); t.err = ''; t.cut = false; t.running = 1; t.el.querySelector('.meta').replaceChildren(); label(t); const k = opening; let r;
+  try { r = await api(path, body); } catch (e) { if (k !== opening) return; busy = false; t.running = 0; t.err = e.message; btn(); paint(t);
+    if (path === 'chat') { turns = turns.filter(x => x !== t); if (!$('q').value) { $('q').value = t.u; grow(); } } return; } // لم تُحفظ الرسالة: أعدها إلى مربع الكتابة
+  await follow(r, t); }
+async function halt() { const k = opening, id = cur?.id; $('send').disabled = true; const t = turns.at(-1); if (t?.el) t.el.querySelector('.now').textContent = 'أوقف الرد…';
+  try { if (id) await J(`chats/${id}/stop`, {}); } catch {} setTimeout(() => { if (k === opening && busy) back(); }, 1500); }
 function ask(text) {
   if (busy) return; const ok = att.filter(a => !a.busy && !a.err); if (!text.trim() && !ok.length) return;
   if (!cur) { turns = []; $('talk').replaceChildren(); }
@@ -110,12 +120,12 @@ function node(t) { const k = [MODES.find(m => m[0] === t.mode && t.mode !== 'cha
   const m = el('div', { className: 'me', dir: 'auto' }, k ? el('small', { textContent: k }) : null, t.u, t.files?.length ? el('small', { textContent: 'مرفقات: ' + t.files.join('، ') }) : null);
   for (const b of t.imgs || []) m.append(el('img', { src: 'data:image/jpeg;base64,' + b, alt: '' }));
   return t.el = el('section', {}, m, el('div', { className: 'ai' }), el('p', { className: 'now', role: 'status' }), el('div', { className: 'meta' })); }
-function paint(t) { render(t.el.querySelector('.ai'), t.a || '', t.src); t.el.querySelector('.now').textContent = t.running ? t.steps.at(-1) || 'أفكر' : ''; tools(t); }
+function paint(t) { render(t.el.querySelector('.ai'), t.a || '', t.src); label(t); tools(t); }
 function tools(t) {
   if (t.running) return; const last = t === turns.at(-1), k = [], used = new Set([...(t.a || '').matchAll(/\[(\d{1,2})\]/g)].map(m => +m[1])), src = (t.src || []).map((s, i) => [s, i + 1]).filter(([, n]) => !used.size || used.has(n));
   if (src.length) k.push(el('details', { className: 'src' }, el('summary', { textContent: 'المصادر (' + src.length + ')' }), el('ol', {}, ...src.map(([s, n]) => el('li', { value: n }, el('a', { href: /^https?:/.test(s.url) ? s.url : '#', target: '_blank', rel: 'noopener noreferrer', textContent: s.title, dir: 'auto' }))))));
   if (t.steps?.length > 2) k.push(el('details', { className: 'how' }, el('summary', { textContent: 'كيف وصلت للجواب' }), el('ul', {}, ...t.steps.map(s => el('li', { textContent: s, dir: 'auto' })))));
-  if (t.err) k.push(el('p', { className: 'err', textContent: t.err }));
+  if (t.err) k.push(el('p', { className: 'err', textContent: t.err })); else if (!t.a) k.push(el('p', { className: 'dim', textContent: 'أُوقف هذا الرد قبل أن يبدأ.' }));
   const a = el('div', { className: 'act' }); if (t.a) { a.append(el('button', { textContent: 'نسخ', onclick() { copy(this, t.a); } })); if ('speechSynthesis' in self) a.append(el('button', { textContent: 'اسمع', onclick() { say(this, t.a); } })); }
   if (last && cur) { if (t.cut && t.a) a.append(el('button', { textContent: 'أكمل من حيث انقطع', className: 'go', onclick() { go(`chats/${cur.id}/again`, { cont: true }, t); } })); if (t.n != null) a.append(el('button', { textContent: 'أعد الرد', onclick() { t.a = ''; t.src = []; t.steps = []; paint(t); go(`chats/${cur.id}/again`, {}, t); } })); }
   k.push(a); t.el.querySelector('.meta').replaceChildren(...k); }
@@ -129,10 +139,10 @@ const resume = c => { if (!busy && cur?.id === c.id) ask(c.next ? 'نكمل من
 const leave = () => { opening++; conn?.cancel().catch(() => {}); conn = null; busy = false; if (self.speechSynthesis) speechSynthesis.cancel(); };
 function home() { leave(); cur = null; turns = []; $('home').hidden = false; $('talk').hidden = true; head(); list(); btn(); side(false); $('log').scrollTop = 0; }
 async function open(c, keep) {
-  leave(); const k = opening; cur = c; if (!keep) { turns = []; $('talk').replaceChildren(el('p', { className: 'dim', textContent: 'أفتح المحادثة…' })); } $('home').hidden = true; $('talk').hidden = false; head(); list();
-  let r; try { r = await J('chats/' + c.id); } catch (e) { if (k === opening) { $('talk').replaceChildren(el('p', { className: 'err', textContent: e.message })); setTimeout(() => { if (k === opening) open(c, true); }, 5000); } return; }
-  if (k !== opening) return; cur = r.chat; turns = r.turns; setMode(turns.at(-1)?.mode === 'code' ? 'code' : 'chat'); $('talk').replaceChildren(...turns.map(node)); turns.forEach(paint);
-  if (r.live) { const t = turns.at(-1); busy = true; btn(); api(`chats/${c.id}/live`).then(x => follow(x, t)).catch(() => setTimeout(() => { if (k === opening) open(c, true); }, 800)); }
+  const was = busy; leave(); const k = opening; cur = c; if (keep && was) { busy = true; btn(); } if (!keep) { turns = []; $('talk').replaceChildren(el('p', { className: 'dim', textContent: 'أفتح المحادثة…' })); } $('home').hidden = true; $('talk').hidden = false; head(); list();
+  let r; try { r = await J('chats/' + c.id); } catch (e) { if (k === opening) { $('talk').replaceChildren(el('p', { className: 'err', textContent: e.message })); setTimeout(() => { if (k === opening) open(c, true); }, 4000); } return; }
+  if (k !== opening) return; busy = false; cur = r.chat; turns = r.turns; setMode(turns.at(-1)?.mode === 'code' ? 'code' : 'chat'); $('talk').replaceChildren(...turns.map(node)); turns.forEach(paint);
+  if (r.live) { const t = turns.at(-1); busy = true; if (!was) since = Date.now(); label(t); btn(); api(`chats/${c.id}/live`).then(x => follow(x, t)).catch(() => setTimeout(() => { if (k === opening) open(c, true); }, 800)); }
   else if (cur.stopped && !keep) $('talk').append(el('div', { className: 'stop' }, ...stopBox(cur, () => resume(cur))));
   head(); btn(); down(); }
 function del(c) { dlg('حذف المحادثة', el('p', { textContent: `ستُحذف «${c.title}» نهائياً ولا يمكن استرجاعها.` }), el('div', { className: 'btns' }, el('button', { className: 'go', textContent: 'احذفها', async onclick() { try { await J('chats/' + c.id, null, 'DELETE'); } catch (e) { return flash(this, e.message); } $('dlg').close(); S.chats = S.chats.filter(x => x.id !== c.id); cur?.id === c.id ? home() : list(); } }), el('button', { className: 'ln', textContent: 'إلغاء', onclick() { $('dlg').close(); } }))); }
@@ -148,6 +158,14 @@ $('bSk').onclick = () => { side(false); dlg('المهارات', el('ul', {}, ...
 
 /* ---------- الإعدادات ---------- */
 let poll = 0;
+function fast(a, alertIn) { // العقل السريع: نماذج مفتوحة كبيرة عبر الإنترنت
+  const on = a.brain !== 'local', save = async (b, o) => { b.disabled = true; try { await J('admin/brain', o); await refresh(); settings(); } catch (e) { alertIn(e.message); $('dlg').scrollTop = 0; b.disabled = false; } };
+  const out = [el('h3', { textContent: 'العقل السريع' }), el('p', { className: 'dim', textContent: on ? `يعمل الآن: ${a.onlineModel} عبر ${a.providers.find(p => p.id === a.brain).name}. رسائلك وملفاتك تُرسل إليهم للإجابة.` : 'نموذج مفتوح كبير على أجهزة سريعة، بمفتاح مجاني محدود. أذكى وأسرع بكثير من العقل المحلي على جهاز ضعيف، لكن رسائلك وملفاتك تُرسل إلى الشركة.' })];
+  if (on) { if (a.online.length) out.push(el('label', { htmlFor: 'on', textContent: 'النموذج' }), el('select', { id: 'on', onchange() { save(this, { id: a.brain, model: this.value }); } }, ...a.online.map(m => el('option', { value: m.name, textContent: m.name, selected: m.name === a.onlineModel }))));
+    out.push(el('div', { className: 'btns' }, el('button', { className: 'ln', textContent: 'ارجع للعقل المحلي', onclick() { save(this, { id: 'local' }); } }), el('button', { className: 'ln', textContent: 'احذف المفتاح', async onclick() { await J('admin/brain/' + a.brain, null, 'DELETE').catch(e => alertIn(e.message)); await refresh(); settings(); } }))); return out; }
+  const key = el('input', { id: 'bkey', type: 'password', dir: 'ltr', placeholder: 'الصق المفتاح هنا', 'aria-label': 'المفتاح', autocomplete: 'off' }), link = el('a', { target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--act)' }), pick = el('select', { id: 'bp', 'aria-label': 'الشركة', onchange: () => show() }, ...a.providers.map(p => el('option', { value: p.id, textContent: p.name })));
+  const show = () => { const p = a.providers.find(p => p.id === pick.value); link.href = p.site; link.textContent = 'أنشئ مفتاحاً مجانياً من ' + p.name; key.placeholder = p.saved ? 'المفتاح محفوظ' : 'الصق المفتاح هنا'; }; show();
+  out.push(pick, el('p', {}, link), key, el('div', { className: 'btns' }, el('button', { className: 'go', textContent: 'تشغيل العقل السريع', onclick() { save(this, { id: pick.value, key: key.value.trim() }); } }))); return out; }
 async function settings() {
   side(false); clearTimeout(poll); const out = el('button', { className: 'ln', textContent: 'تسجيل الخروج', async onclick() { await J('logout', {}).catch(() => {}); location.reload(); } });
   if (!me.admin) return dlg('الإعدادات', el('p', { textContent: 'حسابك: ' + me.name }), el('p', { className: 'dim', textContent: 'النموذج: ' + (S.brain || 'لا يوجد') }), out);
@@ -157,7 +175,8 @@ async function settings() {
   const sel = (id, k, empty) => el('select', { id, onchange() { set({ [k]: this.value }).catch(e => alertIn(e.message)); } }, el('option', { value: '', textContent: empty }), ...a.models.filter(m => !/embed/i.test(m.name)).map(m => el('option', { value: m.name, textContent: m.name, selected: a.set[k] === m.name })));
   const other = el('input', { id: 'om', placeholder: 'اسم نموذج آخر من مكتبة Ollama', 'aria-label': 'اسم نموذج آخر', dir: 'ltr' }), ctx = el('input', { id: 'ctx', type: 'number', value: a.set.ctx, min: 4096, step: 1024 }), day = el('input', { id: 'day', type: 'number', value: a.set.daily, min: 0 }), un = el('input', { id: 'un', placeholder: 'الاسم', 'aria-label': 'اسم المستخدم الجديد', autocomplete: 'off' }), up_ = el('input', { id: 'upw', type: 'password', placeholder: 'كلمة مرور أولية', 'aria-label': 'كلمة مرور أولية', autocomplete: 'new-password' });
   dlg('الإعدادات', msg, a.err ? el('p', { className: 'err', textContent: a.err }) : null,
-    ...(a.kind === 'ollama' ? [el('h3', { textContent: 'عقل النظام' }), el('ul', {}, ...a.suggest.map(m => row(m.model, `${m.note}. الحجم ${m.size}، والذاكرة ${m.ram}GB`, m.best)), row(a.set.embed || 'qwen3-embedding:0.6b', 'فهرسة المكتبة والملفات الطويلة. الحجم 0.6 GB'), ...Object.keys(a.pulls).filter(m => a.pulls[m].busy && m !== a.set.embed && !a.suggest.some(s => s.model === m)).map(m => row(m, ''))), other, el('div', { className: 'btns' }, el('button', { className: 'ln', textContent: 'تنزيل هذا النموذج', onclick: () => other.value.trim() && pull(other.value.trim()) }))] : []),
+    ...fast(a, alertIn),
+    ...(a.kind === 'ollama' ? [el('h3', { textContent: 'العقل المحلي' }), el('ul', {}, ...a.suggest.map(m => row(m.model, `${m.note}. الحجم ${m.size}، والذاكرة ${m.ram}GB`, m.best)), row(a.set.embed || 'qwen3-embedding:0.6b', 'فهرسة المكتبة والملفات الطويلة. الحجم 0.6 GB'), ...Object.keys(a.pulls).filter(m => a.pulls[m].busy && m !== a.set.embed && !a.suggest.some(s => s.model === m)).map(m => row(m, ''))), other, el('div', { className: 'btns' }, el('button', { className: 'ln', textContent: 'تنزيل هذا النموذج', onclick: () => other.value.trim() && pull(other.value.trim()) }))] : []),
     el('label', { htmlFor: 'sm', textContent: 'النموذج الأساسي' }), sel('sm', 'model', 'أول نموذج موجود'), el('label', { htmlFor: 'sc', textContent: 'نموذج البرمجة' }), sel('sc', 'model_code', 'نفس الأساسي'),
     el('label', { htmlFor: 'ctx', textContent: 'حجم السياق (أكبر = يتذكر أكثر ويحتاج ذاكرة أكثر)' }), ctx, el('div', { className: 'btns' }, el('button', { className: 'ln', textContent: 'حفظ حجم السياق', onclick() { set({ ctx: ctx.value }).then(() => flash(this, 'حُفظ'), e => alertIn(e.message)); } })),
     el('p', { className: 'dim', textContent: `البحث: ${a.features.searx ? 'الويب كله' : 'ويكيبيديا فقط (شغّل SearXNG للويب كله)'}. تشغيل بايثون: ${a.features.runner ? 'مفعّل' : 'غير مفعّل'}.` }),
@@ -173,7 +192,7 @@ function btn() { $('send').innerHTML = busy ? '<svg viewBox="0 0 24 24"><rect x=
 const grow = () => { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(180, q.scrollHeight) + 'px'; };
 $('q').oninput = () => { grow(); LS.set('rafiq-draft', $('q').value); };
 $('q').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); if (!busy && !$('send').disabled) ask($('q').value); } };
-$('send').onclick = () => busy ? cur && J(`chats/${cur.id}/stop`, {}).catch(() => {}) : ask($('q').value);
+$('send').onclick = () => busy ? halt() : ask($('q').value);
 $('new').onclick = () => { home(); setMode('chat'); $('q').focus(); }; $('find').oninput = list;
 $('start').append(...START.map(([a, b, m, p]) => el('li', {}, el('button', { onclick() { if (m === 'file') return $('file').click(); setMode(m); $('q').value = p; grow(); $('q').focus(); } }, el('b', { textContent: a }), el('span', { className: 'dim', textContent: b })))));
 $('q').value = LS.get('rafiq-draft') || ''; grow(); setMode('chat'); gate();
