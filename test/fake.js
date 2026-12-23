@@ -25,6 +25,7 @@ export const fake = http.createServer(async (q, s) => {
   if (b.format?.properties?.query) return say('{"query":"سعر"}');
   if (last.role === 'tool') return say('الجواب بعد الأداة: ' + last.content.slice(0, 200));
   if (/الفحص الآلي/.test(last.content)) return say('صححته.\n\n```js file=app.js\ndocument.getElementById("x").textContent="يعمل"\n```');
+  if (/بلا إغلاق/.test(last.content)) return say('```html file=index.html\n<button>زر</button>');
   if (/مسألة/.test(last.content)) return s.end(JSON.stringify({ message: { content: '', thinking: 'أفكر', tool_calls: [{ function: { name: 'run_python', arguments: { code: 'print(sum(range(101)))' } } }] }, done: true, done_reason: 'stop' }) + '\n');
   if (/داخلي/.test(last.content)) return s.end(JSON.stringify({ message: { content: '', tool_calls: [{ function: { name: 'read_url', arguments: { url: 'http://127.0.0.1/' } } }] }, done: true }) + '\n');
   if (/ابن/.test(last.content)) return say('تفضل.\n\n```html file=index.html\n<!DOCTYPE html><html><head></head><body><h1 id="x">-</h1><script src="app.js"></script></body></html>\n```\n\n```js file=app.js\ndocument.getElementById("x").textContent=("يعمل"\n```');
